@@ -1,0 +1,19 @@
+<section class="desk">
+  <h1>写笔记</h1>
+  <p>草稿只保存在当前浏览器。提交到 GitHub 后，文章和源文件都会公开。</p>
+  <label for="topic">关联问题</label>
+  <select id="topic"><option value="">独立文章</option></select>
+  <div class="fields">
+    <label>标题<input id="title" autocomplete="off" placeholder="想清楚了什么？"></label>
+    <label>发表日期<input id="date" type="date"></label>
+    <label>标签<input id="tags" placeholder="多个标签用逗号隔开"></label>
+  </div>
+  <div class="panes">
+    <section><div class="tools"><label for="body">Markdown</label><button id="inline">行内公式</button><button id="block">公式块</button><button id="aligned">多行对齐</button></div>
+      <textarea id="body" spellcheck="false" aria-label="正文" placeholder="从一个问题开始…"></textarea></section>
+    <section><div class="tools">预览</div><article class="prose" id="preview"></article></section>
+  </div>
+  <div class="publish"><span id="saveState" role="status"></span><button id="export">下载 Markdown</button><button id="copyMd">复制并前往 GitHub ↗</button></div>
+  <p id="message" role="status"></p>
+  <p>在 GitHub 的文件编辑框粘贴全文，确认文件名和内容，再点 Commit changes 提交到 main。已有文章请在仓库的 posts 目录中编辑。清除浏览器数据会删除草稿，请定期下载备份。</p>
+</section>
