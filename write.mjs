@@ -89,12 +89,20 @@ function preview(){
   $('feedback').textContent=errors[0]||'';
   $('wordcount').textContent=n.body.replace(/\s+/g,'').length+' 字';
 }
+function rememberLocation(n){
+  let suffix;
+  if(n.sha)suffix='?edit='+n.slug;
+  else if(drafts.has(n.slug))suffix='?draft='+n.slug;
+  else if(n.topic)suffix='#'+n.topic;
+  else suffix='?'+new URLSearchParams({kind:n.kind,date:n.date,category:n.category});
+  if(location.search+location.hash!==suffix)history.replaceState(null,'','/write/'+suffix);
+}
 function update(){
   if(loading||publishing)return;
   notice();
   clearTimeout(checkRevision);
   active={...current(),saved:false,modified:Date.now()};
-  remember(active);
+  remember(active);rememberLocation(active);
   clearTimeout(timer);timer=setTimeout(()=>{preview();draftList()},145);
 }
 function show(n,label){
@@ -105,14 +113,14 @@ function show(n,label){
   $('publish').textContent=n.sha?'更新文章':'发布';
   say(label);preview();draftList();
   $('preview').scrollTop=0;body.scrollTop=0;
-  const url=n.sha?'?edit='+n.slug:'?draft='+n.slug;
-  history.replaceState(null,'','/write/'+url);
+  rememberLocation(n);
 }
 async function openDoc(action,slug,opts={}){
   loading=true;setBusy();notice();
   try{
     const cached=drafts.get(slug);
     if(action==='draft'&&cached)return show(cached,'已恢复本机草稿');
+    if(action==='draft'&&entries.some(n=>n.slug===slug))return await openDoc('edit',slug);
     if(action==='edit'&&validSlug(slug)){
       let entry=recent.get(slug);
       if(!entry){
@@ -141,13 +149,17 @@ async function openDoc(action,slug,opts={}){
       show(fresh({kind,...opts}),'新'+kindName[kind]);
     }
   }catch(e){notice(e.message,true)}
-  finally{loading=false;setBusy();if(!active){$('publish').disabled=true;$('workspace').disabled=true}}
+  finally{loading=false;setBusy();if(!active){$('publish').disabled=true;$('workspace').disabled=true;$('export').disabled=true;$('article').disabled=true;$('journal').disabled=true}}
 }
 for(const field of ['title','date','category','tags','body'])$(field).oninput=update;
 for(const id of ['article','journal'])$(id).onclick=()=>{
-  if(active.kind===id)return;
+  if(!active||active.kind===id)return;
   if(!active.sha&&!body.value.trim()&&!$('title').value.trim())$('category').value=id==='journal'?'随想':'论文阅读';
-  mode(id);update();
+  mode(id);
+  if(!active.sha&&!drafts.has(active.slug)&&!body.value.trim()&&!$('title').value.trim()){
+    active=current();rememberLocation(active);preview();say('新'+kindName[id]);return;
+  }
+  update();
 };
 topic.onchange=()=>{
   const target=topics.find(t=>t[0]===topic.value);
@@ -173,16 +185,25 @@ for(const [id,[left,right,hint]] of Object.entries({
     body.setSelectionRange(a+left.length,a+left.length+value.length);body.focus();update();
   };
 }
-$('preview').onclick=e=>{
+function followLink(e){
   const a=e.target.closest('a');
   if(!a)return;
   e.preventDefault();
-  if(a.getAttribute('href').startsWith('#eq-')){
+  if(/^#(?:sample-)?eq-/.test(a.getAttribute('href'))){
     const node=document.getElementById(decodeURIComponent(a.hash.slice(1)))?.closest('.equation');
     if(node){node.scrollIntoView({block:'nearest'});node.classList.add('lit');setTimeout(()=>node.classList.remove('lit'),1500)}
   }else if(/^https?:/.test(a.href))window.open(a.href,'_blank','noopener,noreferrer');
 };
-$('guide').onclick=()=>$('latex').showModal();
+$('preview').onclick=followLink;
+$('sampleView').onclick=followLink;
+const sampleFmt=formatter({preview:true});
+function sample(){
+  const result=sampleFmt($('sample').value);
+  $('sampleView').innerHTML=result.html.replace(/(id="|href="#)(eq-|formula-|section-)/g,'$1sample-$2');
+  $('sampleWarning').textContent=result.errors[0]||'';
+}
+$('sample').oninput=sample;
+$('guide').onclick=()=>{sample();$('latex').showModal()};
 for(const button of document.querySelectorAll('[data-close]'))button.onclick=()=>button.closest('dialog').close();
 $('export').onclick=()=>{
   const n=current();n.title=makeTitle(n);
@@ -238,7 +259,7 @@ $('publish').onclick=async()=>{
     const published={...n,sha:result.sha,saved:true,modified:Date.now()};
     recent.set(n.slug,published);entries=[published,...entries.filter(x=>x.slug!==n.slug)];
     drafts.delete(n.slug);store.remove(prefix+n.slug);
-    if(n.topic)store.remove('ziang.draft.v1.'+n.topic);
+    if(n.topic&&n.slug===n.topic)store.remove('ziang.draft.v1.'+n.topic);
     try{if(JSON.parse(store.get('ziang.draft.v1.general'))?.slug===n.slug)
       store.remove('ziang.draft.v1.general')}catch{}
     show(published,'已提交 GitHub');
@@ -278,7 +299,7 @@ async function init(){
   const args=new URLSearchParams(location.search);
   if(store.get(vaultKey))$('login').textContent='解锁 GitHub';
   if(args.has('edit'))await openDoc('edit',args.get('edit'));
-  else if(args.has('draft')&&drafts.has(args.get('draft')))await openDoc('draft',args.get('draft'));
+  else if(args.has('draft'))await openDoc('draft',args.get('draft'));
   else if(location.hash)await openDoc('topic',location.hash.slice(1));
   else await openDoc('new',args.get('kind'),{date:args.get('date'),category:args.get('category')});
 }

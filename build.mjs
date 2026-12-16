@@ -85,9 +85,14 @@ const search = topics.map(([id,title,...refs],i)=>({
 for(const p of posts) search.unshift({title:plain(p.title),url:p.url,kind:p.date,text:kindName[p.kind]+' '+p.category+' '+p.tags.join(' ')+' '+p.body});
 output('search.json',JSON.stringify(search));
 
+const revision=createHash('sha256').update(read('site.css')+read('site.js')+read('format.mjs')+read('write.mjs')+read('archive.mjs')+read('publish.mjs')+read('catalog.mjs')).digest('hex').slice(0,10);
+for(const name of ['write.mjs','archive.mjs']){
+  output(name,read(name).replace(/from '(\.\/\w+\.mjs)'/g,"from '$1?v="+revision+"'"));
+}
 function page(title,body,type='home',url='/'){
   const writer=type==='writer';
   const navItem=(name,label,path)=>'<a '+(type===name?'aria-current="page" ':'')+'href="'+path+'">'+label+'</a>';
+
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -102,10 +107,10 @@ ${writer || type==='error'?'<meta name="robots" content="noindex,nofollow">':'<l
 <link rel="alternate" type="application/rss+xml" title="Ziang Wu" href="/feed.xml">
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('notes.theme')|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
 <link rel="stylesheet" href="/katex.min.css">
-<link rel="stylesheet" href="/site.css">
-<script defer src="/site.js"></script>
-${['home','archive','journal','articles'].includes(type)?'<script type="module" src="/archive.mjs"></script>':''}
-${writer?'<script type="importmap">{"imports":{"marked":"/marked.mjs","katex":"/katex.mjs"}}</script><script type="module" src="/write.mjs"></script>':''}
+<link rel="stylesheet" href="/site.css?v=${revision}">
+<script defer src="/site.js?v=${revision}"></script>
+${['home','archive','journal','articles'].includes(type)?'<script type="module" src="/archive.mjs?v='+revision+'"></script>':''}
+${writer?'<script type="importmap">{"imports":{"marked":"/marked.mjs","katex":"/katex.mjs"}}</script><script type="module" src="/write.mjs?v='+revision+'"></script>':''}
 </head>
 <body class="${type}" id="top">
 <a class="skip" href="#main">跳到正文</a>

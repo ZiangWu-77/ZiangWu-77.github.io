@@ -46,11 +46,13 @@
   <div class="dialog-inner">
     <div class="dialog-head"><h2>LaTeX 用法</h2><button data-close aria-label="关闭说明">×</button></div>
     <p>行内用 <code>$x_t$</code> 或 <code>\(x_t\)</code>。独立公式用 <code>$$</code>、<code>\[ \]</code> 或 <code>equation</code>，按全文顺序自动编号。</p>
-    <pre>\begin{equation}
+    <label for="sample">试写公式，不保存到草稿</label>
+    <textarea id="sample" spellcheck="false" rows="6">\begin{equation}
   f(x) = x^2 \label{eq:square}
 \end{equation}
 
-由式 \eqref{eq:square} 可知…</pre>
+由式 \eqref{eq:square} 可知…</textarea>
+    <div id="sampleView" class="prose"></div><div id="sampleWarning" class="warn" role="status"></div>
     <p><code>align</code> 和 <code>gather</code> 逐行编号，<code>aligned</code> 放在公式内共用一个编号。用 <code>\notag</code> 或星号环境取消自动编号，用 <code>\tag{A.1}</code> 指定编号。</p>
     <p><code>\ref{eq:square}</code> 只显示数字。交叉引用限同一篇文章，可在正文和公式里使用。代码块里的示例不会参与编号。</p>
     <button data-close class="primary">继续写作</button>

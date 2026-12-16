@@ -269,7 +269,11 @@ button:disabled{opacity:.55;cursor:wait}
 .dialog-actions{justify-content:flex-end;gap:18px}
 #authInfo,#forget{color:var(--muted);font-size:13px}
 #authError:not(:empty){margin-top:12px}
-#latex pre{font:14px/1.7 var(--mono);background:var(--wash);border-radius:7px;padding:14px;overflow-x:auto}
+#latex{width:min(670px,92%)}
+#sample{display:block;width:100%;font:14px/1.55 var(--mono);background:var(--wash);padding:10px 14px;resize:vertical;margin-top:7px}
+#sampleView{font-size:16px}
+#sampleView .equation,#sampleView p{margin:8px 0}
+#sampleWarning{font-size:14px;overflow-wrap:anywhere}
 @media(max-width:990px){
  .journal-layout{grid-template-columns:minmax(0,1fr) 232px;gap:5%}
  .meta-fields{grid-template-columns:1fr 1fr}
