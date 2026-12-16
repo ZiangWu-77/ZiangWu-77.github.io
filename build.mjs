@@ -30,21 +30,15 @@ const ext = (label,url)=>`<a href="${esc(url)}" target="_blank" rel="noopener no
 const read = file=>readFileSync(file,'utf8');
 const output=(file,body)=>{
   mkdirSync('dist/'+file.split('/').slice(0,-1).join('/'), {recursive:true});
-  if(file==='write/index.html'){
-    const scripts=[...body.matchAll(/<script(?: type="importmap")?>([\s\S]*?)<\/script>/g)];
-    const hashes=scripts.map(m=>"'sha256-"+createHash('sha256').update(m[1]).digest('base64')+"'");
-    body=body.replace('SCRIPT_HASHES',hashes.join(' '));
-  }
   writeFileSync('dist/'+file,body);
 };
 rmSync('dist',{recursive:true,force:true});
 mkdirSync('dist');
-for (const f of ['site.css','site.js','mark.svg','format.mjs','write.mjs','catalog.mjs','publish.mjs','archive.mjs','reading.mjs','assets']) {
+for (const f of ['site.css','site.js','start.js','mark.svg','catalog.mjs','archive.mjs','assets']) {
   if(existsSync(f)) cpSync(f,'dist/'+f,{recursive:true});
 }
-for(const f of ['fonts','katex.min.css','katex.mjs'])
+for(const f of ['fonts','katex.min.css'])
   cpSync('node_modules/katex/dist/'+f,'dist/'+f,{recursive:true});
-cpSync('node_modules/marked/lib/marked.esm.js','dist/marked.mjs');
 output('licenses.txt',['marked','katex'].map(id=>id+'\n\n'+read('node_modules/'+id+'/LICENSE')).join('\n\n'));
 output('flow.svg',plate());
 
@@ -72,7 +66,6 @@ for(const file of existsSync('posts')? readdirSync('posts').filter(f=>f.endsWith
   const slug=file.slice(0,-3);
   const entry={slug,title,date,kind,category,topic,tags,body,sha,url:'/notes/'+slug+'/'};
   posts.push({...entry,...rendered});
-  output('sources/'+slug+'.json',JSON.stringify(entry));
 }
 posts.sort((a,b)=>b.date.localeCompare(a.date)||a.url.localeCompare(b.url));
 const entries=posts.map(({body,html,toc,errors,labels,...rest})=>rest);
@@ -85,8 +78,8 @@ const search = topics.map(([id,title,...refs],i)=>({
 for(const p of posts) search.unshift({title:plain(p.title),url:p.url,kind:p.date,text:kindName[p.kind]+' '+p.category+' '+p.tags.join(' ')+' '+p.body});
 output('search.json',JSON.stringify(search));
 
-const revision=createHash('sha256').update(read('site.css')+read('site.js')+read('format.mjs')+read('write.mjs')+read('archive.mjs')+read('publish.mjs')+read('catalog.mjs')).digest('hex').slice(0,10);
-for(const name of ['write.mjs','archive.mjs']){
+const revision=createHash('sha256').update(read('start.js')+read('site.css')+read('site.js')+read('archive.mjs')+read('catalog.mjs')).digest('hex').slice(0,10);
+for(const name of ['archive.mjs']){
   output(name,read(name).replace(/from '(\.\/\w+\.mjs)'/g,"from '$1?v="+revision+"'"));
 }
 function page(title,body,type='home',url='/'){
@@ -98,19 +91,18 @@ function page(title,body,type='home',url='/'){
 <head>
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
-${writer?`<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' SCRIPT_HASHES; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; form-action 'none'; base-uri 'none'">`:''}
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; connect-src 'self'; object-src 'none'; form-action 'none'; base-uri 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(plain(title))} · ${blog}</title>
 <meta name="description" content="${esc(plain(title))} · Ziang Wu 的数学推导、论文阅读与研究笔记">
 ${writer || type==='error'?'<meta name="robots" content="noindex,nofollow">':'<link rel="canonical" href="'+site+url+'">'}
 <link rel="icon" type="image/svg+xml" href="/mark.svg">
 <link rel="alternate" type="application/rss+xml" title="Ziang Wu" href="/feed.xml">
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('notes.theme')|| (matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
+<script src="/start.js?v=${revision}"></script>
 <link rel="stylesheet" href="/katex.min.css">
 <link rel="stylesheet" href="/site.css?v=${revision}">
 <script defer src="/site.js?v=${revision}"></script>
 ${['home','archive','journal','articles'].includes(type)?'<script type="module" src="/archive.mjs?v='+revision+'"></script>':''}
-${writer?'<script type="importmap">{"imports":{"marked":"/marked.mjs","katex":"/katex.mjs"}}</script><script type="module" src="/write.mjs?v='+revision+'"></script>':''}
 </head>
 <body class="${type}" id="top">
 <a class="skip" href="#main">跳到正文</a>
@@ -118,8 +110,7 @@ ${writer?'<script type="importmap">{"imports":{"marked":"/marked.mjs","katex":"/
 <a class="brand" href="/"><img width="35" height="35" src="/mark.svg" alt="">Ziang Wu</a>
 <nav aria-label="主导航">
 <div class="links">${navItem('home','首页','/')}${navItem('articles','文章','/notes/')}${navItem('journal','日记','/journal/')}${navItem('reading','专题','/reading/')}${navItem('archive','归档','/archive/')}</div>
-<i></i><a href="/write/" class="pen" aria-label="写笔记" title="写笔记"><svg class="icon" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4.5-1L21 6.5a1.5 1.5 0 0 0 0-2l-1.5-1.5a1.5 1.5 0 0 0-2 0L5 15.5Z"/></svg></a>
-<button id="find" aria-label="搜索" title="搜索  /">${icon('search')}</button>
+<i></i><button id="find" aria-label="搜索" title="搜索  /">${icon('search')}</button>
 <button id="theme" aria-label="切换明暗主题" title="切换明暗主题">${icon('moon')}${icon('sun')}</button>
 </nav></div></header>
 <main class="wrap" id="main">${body}</main>
@@ -134,7 +125,7 @@ function question([id,title,...refs]){
   const start=`<span class="number">${num(i+1)}</span><span class="question">${inline(title)}</span>`;
   if(note)return `<a href="${note.url}" class="published line" id="${id}">${start}<span>读笔记 →</span></a>`;
   return `<details id="${id}"><summary class="line">${start}${icon('plus')}</summary>
-  <div class="references">${refs.map(r=>ext(...r)).join('')}<a href="/write/#${id}">写这篇笔记 →</a><a class="permalink" href="#${id}">#${num(i+1)}</a></div></details>`;
+  <div class="references">${refs.map(r=>ext(...r)).join('')}<a class="permalink" href="#${id}">#${num(i+1)}</a></div></details>`;
 }
 const seriesPage=`<div class="hero">
 <div class="intro"><div class="eyebrow"><b></b>READING SERIES</div>
@@ -158,7 +149,7 @@ const meta=p=>`<time datetime="${p.date}">${p.date}</time><span>·</span><a href
 const side=`<aside class="sidebar">
  <section class="calendar" aria-label="写作日历"><div class="month"><h3>记录日历</h3><span id="month"></span><button data-step="-1" aria-label="上个月">‹</button><button data-step="1" aria-label="下个月">›</button></div>
  <div class="dates">${[...'一二三四五六日'].map(d=>'<small>'+d+'</small>').join('')}</div>
- <div class="dates" id="days"></div><div class="daylinks"><button id="now">回到今天</button><a href="/write/?kind=journal">记一笔 ＋</a></div></section>
+ <div class="dates" id="days"></div><div class="daylinks"><button id="now">回到今天</button><a href="/archive/">浏览归档 →</a></div></section>
  <section><h3>分类</h3>${byCategory.map(cat=>`<a class="cat" href="${catURL(cat)}">${esc(cat)}<small>${events.filter(p=>p.category===cat).length}</small></a>`).join('')}</section>
  <section><h3>标签</h3><div class="tags">${byTag.map(t=>`<a href="/archive/?tag=${encodeURIComponent(t)}"># ${esc(t)}</a>`).join('')}</div></section>
  </aside>`;
@@ -184,17 +175,16 @@ const mainLayout=content=>`<div class="journal-layout"><div class="stream">${con
 const heading=(title,action)=>`<div class="stream-head"><h2>${title}</h2>${action}</div>`;
 const blank=(sentence,url,label)=>`<div class="blank"><p>${sentence}</p><a href="${url}">${label} →</a></div>`;
 const home=hero+mainLayout(heading('最近更新','<a href="/archive/">全部归档 →</a>')+
-  events.slice(0,10).map(e=>e.kind==='series'?seriesCard:postCard(posts.find(p=>p.slug===e.slug))).join('')+
-  (posts.length?'':`<section class="quick"><h3>今天的日记</h3><a href="/write/?kind=journal">写下一个想法 →</a></section>`));
+  events.slice(0,10).map(e=>e.kind==='series'?seriesCard:postCard(posts.find(p=>p.slug===e.slug))).join(''));
 output('index.html',page('研究笔记与日常',home));
 const long=posts.filter(p=>p.kind==='article');
 const short=posts.filter(p=>p.kind==='journal');
-const articles=heading('文章','<a href="/write/?kind=article">写文章 ＋</a>')+
+const articles=heading('文章','<a href="/archive/?kind=article">按日期查看 →</a>')+
  (long.length?long.map(postCard).join(''):blank('还没有公开的长文。第一篇可以从一个推导开始。','/reading/','浏览阅读专题'));
 output('notes/index.html',page('文章',mainLayout(articles),'articles','/notes/'));
-const journals=heading('日记','<a href="/write/?kind=journal">记一笔 ＋</a>')+
+const journals=heading('日记','<a href="/archive/">浏览归档 →</a>')+
  (short.length?short.map(p=>`<article class="snippet"><div class="meta">${meta(p)}</div>
- <h2><a href="${p.url}">${inline(p.title)}</a></h2><div class="prose">${p.html.replace(/(id="|href="#)(eq-|formula-|section-)/g,'$1'+p.slug+'-$2')}</div><a class="readmore" href="${p.url}">查看单篇 →</a></article>`).join(''):blank('今天读到了什么？一句话、一行公式，都可以单独记下来。','/write/?kind=journal','写今天的日记'));
+ <h2><a href="${p.url}">${inline(p.title)}</a></h2><div class="prose">${p.html.replace(/(id="|href="#)(eq-|formula-|section-)/g,'$1'+p.slug+'-$2')}</div><a class="readmore" href="${p.url}">查看单篇 →</a></article>`).join(''):blank('还没有公开的日记。','/reading/','浏览阅读专题'));
 output('journal/index.html',page('日记',mainLayout(journals),'journal','/journal/'));
 const months=[...new Set(events.map(p=>p.date.slice(0,7)))];
 const select=(name,label,options)=>`<select aria-label="${label}" name="${name}"><option value="">全部${label}</option>${options.map(([key,value])=>`<option value="${esc(key)}">${esc(value)}</option>`).join('')}</select>`;
@@ -209,7 +199,7 @@ for(const p of posts){
   const related=posts.filter(r=>p!==r&&r.tags.some(t=>p.tags.includes(t))).slice(0,4);
   const body=`<div class="layout note-layout">
   <aside><div class="rail"><a href="${item?'/reading/#'+item[0]:p.kind==='journal'?'/journal/':'/notes/'}">${icon('back')} ${item?'阅读目录':p.kind==='journal'?'日记':'全部文章'}</a>${nav}</div></aside>
-  <article><div class="meta">${meta(p)}　<a class="edit-link" href="/write/?edit=${p.slug}">编辑</a></div>
+  <article><div class="meta">${meta(p)}</div>
   <h1>${inline(p.title)}</h1>
   <div class="prose">${p.html}</div>
   <div class="tags">${p.tags.map(tag=>`<a href="/archive/?tag=${encodeURIComponent(tag)}"># ${esc(tag)}</a>`).join('')}</div>
@@ -218,7 +208,10 @@ for(const p of posts){
   </article></div>`;
   output(p.url.slice(1)+'index.html',page(p.title,body,'note',p.url));
 }
-output('write/index.html',page('写笔记',read('writer.html'),'writer','/write/'));
+output('write/index.html',page('旧草稿迁移',`<section class="narrow"><h1>写作已迁到 Mac</h1>
+  <p>公开站点只供阅读。原来的浏览器草稿可以下载到本机，在本地写作台点「导入」恢复。</p>
+  <p id="legacy" role="status"></p><button class="primary" id="download-drafts" hidden>下载旧草稿</button>
+  <p>文件里只有草稿内容，请妥善保管。导出不会删除原稿。</p><a href="/">返回博客 →</a></section>`,'writer','/write/'));
 output('404.html',page('未找到页面','<div class="narrow"><h1>没有找到这篇笔记</h1><a href="/">返回阅读目录</a></div>','error'));
 output('feed.xml',`<?xml version="1.0" encoding="utf-8"?><rss version="2.0"><channel><title>Ziang Wu</title><link>${site}/</link><description>数学与生成模型研究笔记</description>${posts.map(p=>`<item><title>${esc(plain(p.title))}</title><link>${site+p.url}</link><guid>${site+p.url}</guid><pubDate>${new Date(p.date+'T00:00:00Z').toUTCString()}</pubDate></item>`).join('')}</channel></rss>`);
 console.log(weeks.length+' weeks, '+topics.length+' questions, '+posts.length+' published notes.');

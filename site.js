@@ -69,3 +69,30 @@ for(const pre of document.querySelectorAll('.note pre')){
   setTimeout(()=>button.textContent='复制',1800)};
   pre.prepend(button);
 }
+
+// A one-way, user-initiated download for old browser drafts. No network requests.
+if ($('#download-drafts')) {
+  const drafts=new Map();
+  try {
+    for(const key of Object.keys(localStorage)){
+      if(!/^ziang\.draft\.v[12]\./.test(key))continue;
+      try {
+        const n=JSON.parse(localStorage.getItem(key));
+        if(typeof n?.body!=='string'||n.saved||(!n.body.trim()&&!n.title?.trim()))continue;
+        const id=n.slug||key;
+        if(key.startsWith('ziang.draft.v1.')&&drafts.has(id))continue;
+        const text=s=>typeof s==='string'?s:'';
+        drafts.set(id,{title:text(n.title),body:n.body,date:text(n.date),kind:text(n.kind),category:text(n.category),
+          topic:text(n.topic),tags:Array.isArray(n.tags)?n.tags.map(text):text(n.tags).split(/[,，]/).filter(Boolean)});
+      }catch{}
+    }
+    $('#legacy').textContent=drafts.size?'本浏览器有 '+drafts.size+' 份未发布的草稿。':'本浏览器没有待迁移的草稿。';
+    $('#download-drafts').hidden=!drafts.size;
+    $('#download-drafts').onclick=()=>{
+      const link=document.createElement('a');
+      link.download='ziang-drafts.json';
+      link.href=URL.createObjectURL(new Blob([JSON.stringify([...drafts.values()])],{type:'application/json'}));
+      link.click();setTimeout(()=>URL.revokeObjectURL(link.href),3000);
+    };
+  }catch{$('#legacy').textContent='浏览器未允许访问旧草稿。'}
+}

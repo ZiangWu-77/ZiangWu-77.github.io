@@ -51,9 +51,6 @@ if(form){
   if(!filtered.length){
     const div=document.createElement('div'),a=document.createElement('a'),p=document.createElement('p');
     div.className='blank';p.textContent=(realDate(filter.date)?filter.date+' ':'')+'还没有公开记录。';
-    const opts=new URLSearchParams({kind:filter.kind==='article'?'article':'journal'});
-    if(filter.category)opts.set('category',filter.category);
-    if(realDate(filter.date))opts.set('date',filter.date);
-    a.href='/write/?'+opts;a.textContent='写一笔 →';div.append(p,a);items.append(div);
+    a.href='/archive/';a.textContent='查看全部 →';div.append(p,a);items.append(div);
   }
 }

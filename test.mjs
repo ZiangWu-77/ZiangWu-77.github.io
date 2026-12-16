@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {formatter} from './format.mjs';
 import {topics,weeks} from './reading.mjs';
-import {mkdirSync,mkdtempSync,readFileSync,cpSync,symlinkSync,rmSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,mkdtempSync,readFileSync,cpSync,symlinkSync,rmSync,writeFileSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
@@ -35,13 +35,13 @@ test('raw HTML and unsafe URL schemes cannot run in preview',()=>{
 test('published posts attach to topics while drafts stay out of the public build',()=>{
   const dir=mkdtempSync(join(tmpdir(),'notes-'));
   try{
-    for(const f of ['writer.html','mark.svg','format.mjs','archive.mjs','catalog.mjs','publish.mjs','site.css','write.mjs','reading.mjs','site.js']){
+    for(const f of ['start.js','mark.svg','format.mjs','archive.mjs','catalog.mjs','site.css','reading.mjs','site.js']){
       cpSync(f,join(dir,f),{recursive:true,dereference:true});
     }
     symlinkSync(resolve('node_modules'),join(dir,'node_modules'),'dir');
     mkdirSync(join(dir,'posts'));
     writeFileSync(join(dir,'posts/score.md'),'---\ntitle: Test note\ndate: 2026-12-16\ntopic: score\n---\n## 一\n\n$u_t$');
-    writeFileSync(join(dir,'posts/diary.md'),markdown({...note,body:'日记中有一条公式。\n\n$$x\\label{item}$$\n\n见 \\eqref{item}。'}));
+    writeFileSync(join(dir,'posts/diary.md'),'---\ntitle: Diary\nkind: journal\ndate: 2026-12-16\n---\n'+'日记中有一条公式。\n\n$$x\\label{item}$$\n\n见 \\eqref{item}。');
     writeFileSync(join(dir,'posts/draft.md'),'---\ndraft: true\n---\nhidden');
     execFileSync(process.execPath,[resolve('build.mjs')],{cwd:dir});
     const read=f=>readFileSync(join(dir,'dist',f),'utf8');
@@ -51,17 +51,20 @@ test('published posts attach to topics while drafts stay out of the public build
     assert.match(read('feed.xml'),/Test note/);
     assert.match(read('journal/index.html'),/href="#diary-eq-item"/);
     assert.match(read('journal/index.html'),/id="diary-eq-item"/);
-    assert.match(read('notes/diary/index.html'),/edit=diary/);
+    assert.doesNotMatch(read('notes/diary/index.html'),/edit=|\/write\//);
     assert.match(read('reading/index.html'),/href="\/notes\/score\/"/);
-    assert.match(read('write/index.html'),/script-src 'self' 'sha256-/);
-    assert.match(JSON.parse(read('sources/diary.json')).sha,/^[0-9a-f]{40}$/);
+    for (const f of ['index.html','notes/index.html','reading/index.html','journal/index.html','archive/index.html','write/index.html','archive.mjs','site.js']) {
+      assert.doesNotMatch(read(f),/api\.github\.com|github_pat_|\/write\/|登录 GitHub|type="password"/);
+    }
+    for(const f of ['write.mjs','publish.mjs','sources','marked.mjs','katex.mjs'])assert.ok(!existsSync(join(dir,'dist',f)));
+    assert.match(read('write/index.html'),/旧草稿迁移/);
     assert.equal(JSON.parse(read('entries.json')).length,2);
     assert.ok(!read('entries.json').includes('hidden'));
     assert.match(read('archive/index.html'),/day|日记/);
   }finally{rmSync(dir,{recursive:true,force:true})}
 });
 
-import {connect,seal,unseal,markdown,validSlug} from './publish.mjs';
+
 import {realDate,dayKey,matches,monthCells} from './catalog.mjs';
 test('LaTeX forward refs in math and text, aligned rows, numbered blocks, nested matrices',()=>{
   const src=String.raw`先看 \eqref{eq:a}。行内 \(a+b\)，再由 $\ref{eq:b}$ 及 \ref{平方} 得到结论。
@@ -113,46 +116,4 @@ test('calendar handles leap day, multiple records, category, day and tag filters
   const cells=monthCells(2024,1,[item,item]);assert.equal(cells.length,29);assert.equal(cells[28].count,2);
   assert.ok(matches(item,{date:'2024-02',tag:'微分',category:'数学'}));
   assert.ok(!matches(item,{date:'2024-02-28'}));
-});
-const authValue='github_pat_'+'test_only';
-const github=async (login,code=201)=>{
-  const calls=[];
-  const api=await connect(authValue,async(url,init)=>{
-    calls.push([url,init]);
-    assert.equal(init.headers.Authorization,'Bearer '+authValue);
-    assert.equal(init.redirect,'error');assert.equal(init.credentials,'omit');
-    if(url==='https://api.github.com/user')return Response.json({login});
-    if(init.method==='GET')return Response.json({full_name:'ZiangWu-77/ZiangWu-77.github.io',permissions:{push:true}});
-    return Response.json({commit:{sha:'c'.repeat(40)},content:{sha:'a'.repeat(40)}},{status:code});
-  });
-  return {api,calls};
-};
-const note={slug:'note-one',title:'推导',date:'2026-12-16',kind:'journal',category:'随想',tags:['数学'],body:'公式 $x_i$'};
-test('one publish updates only own post on main and keeps authenticated author',async()=>{
-  const {api,calls}=await github('ZiangWu-77');
-  const {sha}=await api.publish(note);
-  assert.equal(calls[2][0],'https://api.github.com/repos/ZiangWu-77/ZiangWu-77.github.io/contents/posts/note-one.md');
-  assert.equal(calls[2][1].method,'PUT');
-  const payload=JSON.parse(calls[2][1].body);
-  assert.equal(payload.branch,'main');
-  assert.equal(Buffer.from(payload.content,'base64').toString(),markdown(note));
-  for(const key of ['sha','committer','author'])assert.ok(!(key in payload));
-  await api.publish({...note,sha});assert.equal(JSON.parse(calls[3][1].body).sha,sha);
-  assert.ok(!validSlug('../.github'));
-  await assert.rejects(api.publish({...note,slug:'../.github'}),/路径/);
-  assert.equal(calls.length,4);
-});
-test('fail closed on unexpected identity, expired token, permission failure, conflicting revision',async()=>{
-  await assert.rejects(github('WrongUser'),/所有者/);
-  await assert.rejects(connect('classic',()=>assert.fail('unexpected external request')),/细粒度/);
-  for(const [code,re] of [[409,/停止覆盖/],[422,/停止覆盖/],[401,/过期/],[403,/读写权限/]]){
-    const {api,calls}=await github('ZiangWu-77',code);await assert.rejects(api.publish(note),re);assert.equal(calls.length,3);
-  }
-});
-test('optional encrypted token vault supports unlock and rejects wrong passphrase',async()=>{
-  const pass='example passphrase';
-  const saved=await seal(authValue,pass);
-  assert.ok(!saved.includes(authValue));
-  assert.equal(await unseal(saved,pass),authValue);
-  await assert.rejects(unseal(saved,'something else'),/不匹配/);
 });
