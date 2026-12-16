@@ -1,23 +1,31 @@
-# Ziang Wu · 研究笔记
+# Ziang Wu · 研究笔记与日常
 
-[博客](https://ziangwu-77.github.io/) · [写笔记](https://ziangwu-77.github.io/write/) · [第一题](https://ziangwu-77.github.io/write/#score) · [部署记录](https://github.com/ZiangWu-77/ZiangWu-77.github.io/actions)
+[首页](https://ziangwu-77.github.io/) · [写文章](https://ziangwu-77.github.io/write/) · [记日记](https://ziangwu-77.github.io/write/?kind=journal) · [四周专题](https://ziangwu-77.github.io/reading/) · [归档](https://ziangwu-77.github.io/archive/) · [部署记录](https://github.com/ZiangWu-77/ZiangWu-77.github.io/actions)
 
-## 浏览器写作
+## 在线写作
 
-选择题目或独立文章，写 Markdown，右侧预览公式。每个题目保留一份本机草稿，独立文章共用一个草稿位。浏览器数据可能丢失，请定期下载 Markdown。下载的文件既可备份，也能直接放入 `posts/` 提交。
+从右上角的笔形图标进入。日记允许省略标题，同一天可写多篇。选择现有分类或直接输入新分类，标签用逗号分隔。选择关联问题后，文章会出现在专题相应位置。已发布文章可从单篇的「编辑」或写作页的下拉菜单打开，更新时保留原链接。
 
-点「复制并前往 GitHub」，把剪贴板里的全文粘贴到新文件编辑框。检查文件名及正文，提交到 `main`。已有文章请在仓库里编辑原文件，保留文件名即可保留文章地址。
+在写作页点「登录 GitHub」，打开 GitHub 的细粒度令牌创建页。选择 **Only select repositories**，只选 **ZiangWu-77.github.io**。Repository permissions 只需要 **Contents → Read and write** 及自动添加的 **Metadata → Read-only**。设置有效期并生成，在写作页的密码框中粘贴。请勿将令牌放入文章、仓库、聊天或网址。登录会核对账号，只有 ZiangWu-77 可以发布。仓库范围由 GitHub 上创建令牌时的选择决定。
+
+默认凭据只在当前页面内存中。可选用独立的本机口令加密保存，换浏览器需重新登录。退出会移除本地密文。需要吊销访问时前往 [GitHub 令牌设置](https://github.com/settings/personal-access-tokens)。浏览器本地草稿为明文，不跨设备，请定期下载 Markdown。
+
+点击「发布」后，浏览器通过 GitHub Contents API 把单篇 Markdown 提交到 main 的 posts 目录。网站会在构建后自动更新。若提示版本冲突，先下载草稿，再对照最新版本手动合并。GitHub 公开仓库的每次提交都可见。不要提交私人记录，即使文件头写了 draft。
+
+## 公式
+
+行内用 `$x_t$` 或 `\(x_t\)`。另起一行的 `$$...$$`、`\[...\]`、`equation` 自动编号。`align` 和 `gather` 逐行编号，`aligned` 放在块内共用一个编号。星号环境、`\notag`、`\nonumber` 关闭编号。`\tag{A.1}` 自定义编号。用 `\label{eq:name}` 命名，`\eqref{eq:name}` 和 `\ref{eq:name}` 在同篇文章内生成可跳转的引用，可以先引用后定义。预览和发布共用 KaTeX。
 
 ## 本地写作
 
-使用 Node.js 22 或更新版本。首次运行 `npm install`，再运行 `npm run dev`。访问 [本地博客](http://127.0.0.1:4321/) 或 [写作页](http://127.0.0.1:4321/write/)，修改源文件后刷新浏览器。主题和索引在 `reading.mjs`，样式在 `site.css`。
-
-每篇文章一个 `posts/<slug>.md`，文件名用小写字母、数字和连字符。首次发文请新建 `posts` 文件夹。下方是第一题的文件头，正文由作者填写。日期改为实际发布日期。独立文章删掉 `topic` 一行即可。
+用 Node.js 22 或更新版本，运行 `npm install`、`npm run dev`，访问 [本地预览](http://127.0.0.1:4321/)。首次手工发文请新建 `posts/`，把下载的 Markdown 或自己写的文件放在其中。文件名使用小写字母、数字及连字符。文章模板如下。
 
 ```markdown
 ---
 title: '为什么求 Score 时可以绕过配分函数 $Z(\theta)$？'
 date: 2026-12-16
+kind: article
+category: 数学推导
 topic: score
 tags: [生成模型, 分数匹配]
 ---
@@ -27,18 +35,8 @@ tags: [生成模型, 分数匹配]
 ## 推导
 
 ## 容易漏掉的条件
-
-## 和实验的联系
 ```
 
-行内公式用 `$...$`，块公式上下各一行 `$$`。可使用 `\begin{aligned}`、`\end{aligned}` 和 `\tag{1}`。支持代码块、表格和 Markdown 图片，图片放入 `assets/`，路径写成 `/assets/name.png`。正文二、三级标题会自动生成侧边目录。相同标签的文章会相互推荐。
+日记设置 `kind: journal`，不关联专题时删除 `topic`。图片放入 `assets/`，用 `/assets/name.png` 引用。预设分类见 `catalog.mjs`，专题见 `reading.mjs`。
 
-```sh
-npm test && npm run build
-git add posts/score.md
-git commit -m "Add score note"
-git push
-```
-
-GitHub Actions 构建后发布 `dist/`。本仓库公开，未公开材料请只留在本地 `drafts/` 目录。`draft: true` 只控制构建，不能隐藏已提交到公开仓库的源码。
-
+在本地工作前运行 `git pull --ff-only` 同步网页端提交。提交前运行 `npm test && npm run build`。GitHub Actions 在推送到 main 后发布 dist。

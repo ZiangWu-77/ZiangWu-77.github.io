@@ -1,3 +1,5 @@
+import {createHash} from 'node:crypto';
+import {categories,realDate,kindName,seriesItem} from './catalog.mjs';
 import {readFileSync, writeFileSync, cpSync, mkdirSync, existsSync, readdirSync, rmSync} from 'node:fs';
 import {parse} from 'yaml';
 import {formatter, esc} from './format.mjs';
@@ -25,15 +27,19 @@ const paths = {
 };
 const icon = key=>`<svg class="icon ${key}" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[key]}"/></svg>`;
 const ext = (label,url)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(label)} ${icon('arrow')}</a>`;
-const pad = (n)=>'第'+'一二三四'[n]+'周';
 const read = file=>readFileSync(file,'utf8');
 const output=(file,body)=>{
   mkdirSync('dist/'+file.split('/').slice(0,-1).join('/'), {recursive:true});
+  if(file==='write/index.html'){
+    const scripts=[...body.matchAll(/<script(?: type="importmap")?>([\s\S]*?)<\/script>/g)];
+    const hashes=scripts.map(m=>"'sha256-"+createHash('sha256').update(m[1]).digest('base64')+"'");
+    body=body.replace('SCRIPT_HASHES',hashes.join(' '));
+  }
   writeFileSync('dist/'+file,body);
 };
 rmSync('dist',{recursive:true,force:true});
 mkdirSync('dist');
-for (const f of ['site.css','site.js','mark.svg','format.mjs','write.mjs','reading.mjs','assets']) {
+for (const f of ['site.css','site.js','mark.svg','format.mjs','write.mjs','catalog.mjs','publish.mjs','archive.mjs','reading.mjs','assets']) {
   if(existsSync(f)) cpSync(f,'dist/'+f,{recursive:true});
 }
 for(const f of ['fonts','katex.min.css','katex.mjs'])
@@ -44,37 +50,50 @@ output('flow.svg',plate());
 
 const posts = [];
 for(const file of existsSync('posts')? readdirSync('posts').filter(f=>f.endsWith('.md')) : []){
-  if(!/^[a-z0-9][-a-z0-9]*\.md$/.test(file)) throw Error('Use a lowercase slug for '+file);
-  const src=read('posts/'+file).replace(/\r\n/g,'\n');
+  if(!/^[a-z0-9][-a-z0-9]{0,119}\.md$/.test(file)) throw Error('Use a lowercase slug for '+file);
+  const raw=readFileSync('posts/'+file);
+  const sha=createHash('sha1').update('blob '+raw.length+'\0').update(raw).digest('hex');
+  const src=raw.toString('utf8').replace(/\r\n/g,'\n');
   const header=src.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
   if(!header)throw Error(file+' is missing YAML front matter');
-  const {title,date,topic,tags=[],draft}=parse(header[1]);
+  const meta=parse(header[1]);
+  const {title,date,topic,tags=[],draft,kind='article',category=topic?'数学推导':'随想'}=meta;
   if(draft) continue;
-  if(typeof title!=='string'||!title.trim()||!/^\d{4}-\d\d-\d\d$/.test(date)||!Array.isArray(tags))
+  if(typeof title!=='string'||!title.trim()||!realDate(date)||!Array.isArray(tags)||tags.some(t=>typeof t!=='string')||!['article','journal'].includes(kind)||typeof category!=='string'||!category.trim())
     throw Error('Check title, date and tags in '+file);
   if(topic && !topics.some(t=>t[0]===topic))throw Error('Unknown topic in '+file);
   if(topic && posts.some(p=>p.topic===topic))throw Error('Duplicate topic '+topic);
   const body=src.slice(header[0].length).trim();
   if(!body)throw Error('Empty note '+file);
+  const titleRender=format(title,true);
+  if(titleRender.errors.length)throw Error(file+': '+titleRender.errors.join('\n'));
   const rendered=format(body);
   if(rendered.errors.length)throw Error(file+': '+rendered.errors.join('\n'));
-  posts.push({title,date,topic,tags,body,...rendered,url:'/notes/'+file.slice(0,-3)+'/'});
+  const slug=file.slice(0,-3);
+  const entry={slug,title,date,kind,category,topic,tags,body,sha,url:'/notes/'+slug+'/'};
+  posts.push({...entry,...rendered});
+  output('sources/'+slug+'.json',JSON.stringify(entry));
 }
 posts.sort((a,b)=>b.date.localeCompare(a.date)||a.url.localeCompare(b.url));
+const entries=posts.map(({body,html,toc,errors,labels,...rest})=>rest);
+const events=[...entries,seriesItem].sort((a,b)=>b.date.localeCompare(a.date));
+output('entries.json',JSON.stringify(entries));
 const search = topics.map(([id,title,...refs],i)=>({
-  title:plain(title),url:'/#'+id,kind:'问题 '+num(i+1),
+  title:plain(title),url:'/reading/#'+id,kind:'问题 '+num(i+1),
   text:weeks.find(w=>w.topics.some(t=>t[0]===id)).title+' '+id+' '+refs.map(r=>r[0]).join(' ')
 }));
-for(const p of posts) search.unshift({title:plain(p.title),url:p.url,kind:p.date,text:p.tags.join(' ')+' '+p.body});
+for(const p of posts) search.unshift({title:plain(p.title),url:p.url,kind:p.date,text:kindName[p.kind]+' '+p.category+' '+p.tags.join(' ')+' '+p.body});
 output('search.json',JSON.stringify(search));
 
 function page(title,body,type='home',url='/'){
   const writer=type==='writer';
-  const onHome=type==='home';
+  const navItem=(name,label,path)=>'<a '+(type===name?'aria-current="page" ':'')+'href="'+path+'">'+label+'</a>';
   return `<!doctype html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta name="referrer" content="no-referrer">
+${writer?`<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' SCRIPT_HASHES; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://api.github.com; object-src 'none'; form-action 'none'; base-uri 'none'">`:''}
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(plain(title))} · ${blog}</title>
 <meta name="description" content="${esc(plain(title))} · Ziang Wu 的数学推导、论文阅读与研究笔记">
@@ -85,22 +104,21 @@ ${writer || type==='error'?'<meta name="robots" content="noindex,nofollow">':'<l
 <link rel="stylesheet" href="/katex.min.css">
 <link rel="stylesheet" href="/site.css">
 <script defer src="/site.js"></script>
+${['home','archive','journal','articles'].includes(type)?'<script type="module" src="/archive.mjs"></script>':''}
 ${writer?'<script type="importmap">{"imports":{"marked":"/marked.mjs","katex":"/katex.mjs"}}</script><script type="module" src="/write.mjs"></script>':''}
 </head>
 <body class="${type}" id="top">
 <a class="skip" href="#main">跳到正文</a>
 <header><div class="wrap bar">
 <a class="brand" href="/"><img width="35" height="35" src="/mark.svg" alt="">Ziang Wu</a>
-<nav>
-<a href="/#reading" ${onHome?'aria-current="page"':''}>阅读目录</a>
-${posts.length?'<a href="/archive/" '+(type==='archive'?'aria-current="page"':'')+'>文章</a>':''}
-<span class="github">${ext('GitHub',owner)}</span>
-<i></i>
+<nav aria-label="主导航">
+<div class="links">${navItem('home','首页','/')}${navItem('articles','文章','/notes/')}${navItem('journal','日记','/journal/')}${navItem('reading','专题','/reading/')}${navItem('archive','归档','/archive/')}</div>
+<i></i><a href="/write/" class="pen" aria-label="写笔记" title="写笔记"><svg class="icon" viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4.5-1L21 6.5a1.5 1.5 0 0 0 0-2l-1.5-1.5a1.5 1.5 0 0 0-2 0L5 15.5Z"/></svg></a>
 <button id="find" aria-label="搜索" title="搜索  /">${icon('search')}</button>
 <button id="theme" aria-label="切换明暗主题" title="切换明暗主题">${icon('moon')}${icon('sun')}</button>
 </nav></div></header>
 <main class="wrap" id="main">${body}</main>
-<footer class="wrap"><span>© Ziang Wu</span><a href="/feed.xml">RSS</a><a href="#top">回到顶部 ${icon('top')}</a></footer>
+<footer class="wrap"><span>© Ziang Wu</span>${ext("GitHub",owner)}<a href="/feed.xml">RSS</a><a href="#top">回到顶部 ${icon('top')}</a></footer>
 <dialog id="finder" aria-label="搜索笔记"><div class="query">${icon('search')}<input type="search" id="q" autocomplete="off" placeholder="搜索问题、文章和公式" aria-label="搜索关键词"><button aria-label="关闭搜索">${icon('close')}</button></div><div id="results" aria-live="polite"></div></dialog>
 </body></html>`;
 }
@@ -111,15 +129,14 @@ function question([id,title,...refs]){
   const start=`<span class="number">${num(i+1)}</span><span class="question">${inline(title)}</span>`;
   if(note)return `<a href="${note.url}" class="published line" id="${id}">${start}<span>读笔记 →</span></a>`;
   return `<details id="${id}"><summary class="line">${start}${icon('plus')}</summary>
-  <div class="references">${refs.map(r=>ext(...r)).join('')}<a class="permalink" href="#${id}">#${num(i+1)}</a></div></details>`;
+  <div class="references">${refs.map(r=>ext(...r)).join('')}<a href="/write/#${id}">写这篇笔记 →</a><a class="permalink" href="#${id}">#${num(i+1)}</a></div></details>`;
 }
-const home=`<div class="hero">
-<div class="intro"><div class="eyebrow"><b></b>RESEARCH NOTES</div>
+const seriesPage=`<div class="hero">
+<div class="intro"><div class="eyebrow"><b></b>READING SERIES</div>
 <h1>${series}</h1>
 <p>把论文里一句 <em lang="en">“It is easy to show”</em> 展开来写。</p></div>
 <img src="/flow.svg" width="440" height="216" alt="" fetchpriority="high">
 </div>
-${posts.length?'<section class="latest"><h2>最近文章</h2>'+posts.slice(0,3).map(row).join('')+'</section>':''}
 <div class="layout" id="reading"><aside><div class="rail">
 <div class="rail-title">四周目录 <span>·</span> ${topics.length} 个问题</div>
 ${weeks.map((w,i)=>`<a href="#week-${i+1}"><span>${num(i+1)}</span>${w.short}</a>`).join('')}
@@ -128,17 +145,69 @@ ${weeks.map((w,i)=>`<a href="#week-${i+1}"><span>${num(i+1)}</span>${w.short}</a
 <div class="week-title"><h2>${w.title}</h2><span>Week ${num(i+1)}</span></div>
 <div class="sources">${icon('book')}${w.materials.map(r=>ext(...r)).join('<i></i>')}</div>
 ${w.topics.map(question).join('')}</section>`).join('')}</div></div>`;
-output('index.html',page(series,home));
-if(posts.length)output('archive/index.html',page('文章',`<div class="narrow"><h1>文章</h1>${posts.map(row).join('')}</div>`,'archive','/archive/'));
+output('reading/index.html',page(series,seriesPage,'reading','/reading/'));
+const byCategory=[...new Set([...categories,...posts.map(p=>p.category)])];
+const byTag=[...new Set(events.flatMap(p=>p.tags))];
+const catURL=cat=>'/archive/?category='+encodeURIComponent(cat);
+const meta=p=>`<time datetime="${p.date}">${p.date}</time><span>·</span><a href="${catURL(p.category)}">${esc(p.category)}</a><span>·</span>${kindName[p.kind]}`;
+const side=`<aside class="sidebar">
+ <section class="calendar" aria-label="写作日历"><div class="month"><h3>记录日历</h3><span id="month"></span><button data-step="-1" aria-label="上个月">‹</button><button data-step="1" aria-label="下个月">›</button></div>
+ <div class="dates">${[...'一二三四五六日'].map(d=>'<small>'+d+'</small>').join('')}</div>
+ <div class="dates" id="days"></div><div class="daylinks"><button id="now">回到今天</button><a href="/write/?kind=journal">记一笔 ＋</a></div></section>
+ <section><h3>分类</h3>${byCategory.map(cat=>`<a class="cat" href="${catURL(cat)}">${esc(cat)}<small>${events.filter(p=>p.category===cat).length}</small></a>`).join('')}</section>
+ <section><h3>标签</h3><div class="tags">${byTag.map(t=>`<a href="/archive/?tag=${encodeURIComponent(t)}"># ${esc(t)}</a>`).join('')}</div></section>
+ </aside>`;
+const seriesCard=`<article class="series-card"><div class="meta">${meta(seriesItem)}</div>
+ <h2><a href="/reading/">${series} ${icon('arrow')}</a></h2>
+ <p>从分数匹配到路径空间，用四周时间，逐个推敲 14 个问题。</p>
+ <div class="week-list">${weeks.map((w,i)=>`<a href="/reading/#week-${i+1}"><small>${num(i+1)}</small><span>${w.title}</span><em>${w.topics.length} 题</em></a>`).join('')}</div></article>`;
+function excerpt(p){
+  // Take a complete paragraph when it contains math. Avoid cutting a LaTeX expression in half.
+  const first=p.body.split(/\n\s*\n/).map(t=>t.trim()).find(t=>t&&!/^(?:#|\x60\x60\x60|\$\$|\\begin|\\\[|!\[)/.test(t));
+  if(!first || /\\(?:eqref|ref)\{/.test(first))return '';
+  if(first.length>145)return /\$|\\\(/.test(first)?'':esc(first.slice(0,145))+'…';
+  return inline(first);
+}
+const postCard=p=>`<article class="snippet"><div class="meta">${meta(p)}</div>
+ <h2><a href="${p.url}">${inline(p.title)}</a></h2>
+ <p>${excerpt(p)}</p>
+ <a class="readmore" href="${p.url}">阅读全文 →</a></article>`;
+const hero=`<div class="hero"><div class="intro"><div class="eyebrow"><b></b>RESEARCH NOTES</div>
+  <h1>研究笔记与日常</h1><p>把论文里一句 <em lang="en">“It is easy to show”</em> 展开来写。</p></div>
+  <img src="/flow.svg" width="440" height="216" alt="" fetchpriority="high"></div>`;
+const mainLayout=content=>`<div class="journal-layout"><div class="stream">${content}</div>${side}</div>`;
+const heading=(title,action)=>`<div class="stream-head"><h2>${title}</h2>${action}</div>`;
+const blank=(sentence,url,label)=>`<div class="blank"><p>${sentence}</p><a href="${url}">${label} →</a></div>`;
+const home=hero+mainLayout(heading('最近更新','<a href="/archive/">全部归档 →</a>')+
+  events.slice(0,10).map(e=>e.kind==='series'?seriesCard:postCard(posts.find(p=>p.slug===e.slug))).join('')+
+  (posts.length?'':`<section class="quick"><h3>今天的日记</h3><a href="/write/?kind=journal">写下一个想法 →</a></section>`));
+output('index.html',page('研究笔记与日常',home));
+const long=posts.filter(p=>p.kind==='article');
+const short=posts.filter(p=>p.kind==='journal');
+const articles=heading('文章','<a href="/write/?kind=article">写文章 ＋</a>')+
+ (long.length?long.map(postCard).join(''):blank('还没有公开的长文。第一篇可以从一个推导开始。','/reading/','浏览阅读专题'));
+output('notes/index.html',page('文章',mainLayout(articles),'articles','/notes/'));
+const journals=heading('日记','<a href="/write/?kind=journal">记一笔 ＋</a>')+
+ (short.length?short.map(p=>`<article class="snippet"><div class="meta">${meta(p)}</div>
+ <h2><a href="${p.url}">${inline(p.title)}</a></h2><div class="prose">${p.html.replace(/(id="|href="#)(eq-|formula-|section-)/g,'$1'+p.slug+'-$2')}</div><a class="readmore" href="${p.url}">查看单篇 →</a></article>`).join(''):blank('今天读到了什么？一句话、一行公式，都可以单独记下来。','/write/?kind=journal','写今天的日记'));
+output('journal/index.html',page('日记',mainLayout(journals),'journal','/journal/'));
+const months=[...new Set(events.map(p=>p.date.slice(0,7)))];
+const select=(name,label,options)=>`<select aria-label="${label}" name="${name}"><option value="">全部${label}</option>${options.map(([key,value])=>`<option value="${esc(key)}">${esc(value)}</option>`).join('')}</select>`;
+const archive=heading('归档','<a href="/archive/">清除筛选</a>')+`<form id="filters">
+ ${select('kind','类型',Object.entries(kindName))}${select('category','分类',byCategory.map(x=>[x,x]))}
+ ${select('tag','标签',byTag.map(x=>[x,x]))}${select('date','月份',months.map(x=>[x,x]))}
+ </form><div id="archiveItems" aria-live="polite">${events.map(row).join('')}</div>`;
+output('archive/index.html',page('归档',mainLayout(archive),'archive','/archive/'));
 for(const p of posts){
   const item=topics.find(t=>t[0]===p.topic);
   const nav=p.toc.filter(t=>t.depth<=3).map(t=>`<a class="depth-${t.depth}" href="#${t.id}">${t.text}</a>`).join('');
   const related=posts.filter(r=>p!==r&&r.tags.some(t=>p.tags.includes(t))).slice(0,4);
   const body=`<div class="layout note-layout">
-  <aside><div class="rail"><a href="/${item?'#'+item[0]:'archive/'}">${icon('back')} ${item?'阅读目录':'全部文章'}</a>${nav}</div></aside>
-  <article><div class="meta">${p.date}　${p.tags.map(esc).join(' · ')}</div>
+  <aside><div class="rail"><a href="${item?'/reading/#'+item[0]:p.kind==='journal'?'/journal/':'/notes/'}">${icon('back')} ${item?'阅读目录':p.kind==='journal'?'日记':'全部文章'}</a>${nav}</div></aside>
+  <article><div class="meta">${meta(p)}　<a class="edit-link" href="/write/?edit=${p.slug}">编辑</a></div>
   <h1>${inline(p.title)}</h1>
   <div class="prose">${p.html}</div>
+  <div class="tags">${p.tags.map(tag=>`<a href="/archive/?tag=${encodeURIComponent(tag)}"># ${esc(tag)}</a>`).join('')}</div>
   ${item?'<div class="note-refs"><h2>阅读材料</h2>'+item.slice(2).map(r=>ext(...r)).join('')+'</div>':''}
   ${related.length?'<section class="related"><h2>相关文章</h2>'+related.map(row).join('')+'</section>':''}
   </article></div>`;

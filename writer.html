@@ -1,19 +1,58 @@
 <section class="desk">
-  <h1>写笔记</h1>
-  <p>草稿只保存在当前浏览器。提交到 GitHub 后，文章和源文件都会公开。</p>
-  <label for="topic">关联问题</label>
-  <select id="topic"><option value="">独立文章</option></select>
-  <div class="fields">
-    <label>标题<input id="title" autocomplete="off" placeholder="想清楚了什么？"></label>
-    <label>发表日期<input id="date" type="date"></label>
-    <label>标签<input id="tags" placeholder="多个标签用逗号隔开"></label>
+  <div class="workbar">
+    <div class="switch" aria-label="记录类型"><button id="article" aria-pressed="true">文章</button><button id="journal" aria-pressed="false">日记</button></div>
+    <select id="files" aria-label="打开草稿或已发布文章"><option value="">新建或打开…</option></select>
+    <span id="saveState" role="status"></span>
+    <button id="login">登录 GitHub</button>
+    <button id="publish" class="primary" disabled>发布</button>
   </div>
-  <div class="panes">
-    <section><div class="tools"><label for="body">Markdown</label><button id="inline">行内公式</button><button id="block">公式块</button><button id="aligned">多行对齐</button></div>
-      <textarea id="body" spellcheck="false" aria-label="正文" placeholder="从一个问题开始…"></textarea></section>
-    <section><div class="tools">预览</div><article class="prose" id="preview"></article></section>
-  </div>
-  <div class="publish"><span id="saveState" role="status"></span><button id="export">下载 Markdown</button><button id="copyMd">复制并前往 GitHub ↗</button></div>
+  <fieldset id="workspace" disabled>
+    <input id="title" aria-label="标题" autocomplete="off" placeholder="文章标题">
+    <div class="meta-fields">
+      <label>日期<input id="date" type="date"></label>
+      <label>分类<input id="category" list="categories" maxlength="40" autocomplete="off" placeholder="选择或新建分类"><datalist id="categories"></datalist></label>
+      <label>标签<input id="tags" placeholder="用逗号分隔"></label>
+      <label>关联问题<select id="topic"><option value="">不关联</option></select></label>
+    </div>
+    <div class="panes">
+      <section><div class="tools"><label for="body">Markdown</label><button id="inline">行内</button><button id="block">公式</button><button id="aligned">对齐</button><button id="label">标签</button><button id="reference">引用</button></div>
+        <textarea id="body" spellcheck="false" aria-label="正文" placeholder="从一个问题开始…"></textarea></section>
+      <section><div class="tools">预览 <span id="wordcount"></span><button id="guide">LaTeX 用法</button></div><article class="prose" id="preview"></article></section>
+    </div>
+  </fieldset>
+  <div class="desk-foot"><span id="feedback" role="status"></span><button id="export">下载 Markdown</button></div>
   <p id="message" role="status"></p>
-  <p>在 GitHub 的文件编辑框粘贴全文，确认文件名和内容，再点 Commit changes 提交到 main。已有文章请在仓库的 posts 目录中编辑。清除浏览器数据会删除草稿，请定期下载备份。</p>
+  <p class="hint">草稿只保存在本浏览器。点击发布后，文章和 Markdown 源文件将在 GitHub 公开。请定期下载备份。</p>
 </section>
+<dialog id="auth" aria-label="登录 GitHub">
+  <div class="dialog-inner">
+    <div class="dialog-head"><h2>登录 GitHub</h2><button data-close aria-label="关闭登录">×</button></div>
+    <div id="signedOut">
+      <div id="tokenFields">
+        <p>使用 <strong>ZiangWu-77</strong> 的细粒度令牌。只勾选 <strong>ZiangWu-77.github.io</strong>，将 <strong>Contents</strong> 设为 <strong>Read and write</strong>。</p>
+        <a class="text-link" href="https://github.com/settings/personal-access-tokens/new?name=Ziang+Notes&amp;target_name=ZiangWu-77&amp;expires_in=90&amp;contents=write" rel="noopener noreferrer" target="_blank">在 GitHub 创建令牌 ↗</a>
+        <label>细粒度令牌<input type="password" id="token" autocomplete="off" placeholder="github_pat_…" spellcheck="false"></label>
+        <label class="check"><input type="checkbox" id="remember">用本机口令加密保存</label>
+      </div>
+      <label id="passField" hidden>本机口令<input type="password" id="pass" autocomplete="off" placeholder="至少 10 个字符，与 GitHub 密码不同"></label>
+      <p id="authInfo">默认关闭或刷新页面就会退出。令牌只发送到 GitHub API。</p>
+      <div class="dialog-actions"><button id="forget" hidden>移除本机凭据</button><button id="signIn" class="primary">验证并登录</button></div>
+    </div>
+    <div id="signedIn" hidden><p>当前账号为 ZiangWu-77。退出时会清除本机保存的登录凭据，草稿仍然保留。</p><button id="signOut" class="primary">退出登录</button></div>
+    <div class="warn" id="authError" role="alert"></div>
+  </div>
+</dialog>
+<dialog id="latex" aria-label="LaTeX 用法">
+  <div class="dialog-inner">
+    <div class="dialog-head"><h2>LaTeX 用法</h2><button data-close aria-label="关闭说明">×</button></div>
+    <p>行内用 <code>$x_t$</code> 或 <code>\(x_t\)</code>。独立公式用 <code>$$</code>、<code>\[ \]</code> 或 <code>equation</code>，按全文顺序自动编号。</p>
+    <pre>\begin{equation}
+  f(x) = x^2 \label{eq:square}
+\end{equation}
+
+由式 \eqref{eq:square} 可知…</pre>
+    <p><code>align</code> 和 <code>gather</code> 逐行编号，<code>aligned</code> 放在公式内共用一个编号。用 <code>\notag</code> 或星号环境取消自动编号，用 <code>\tag{A.1}</code> 指定编号。</p>
+    <p><code>\ref{eq:square}</code> 只显示数字。交叉引用限同一篇文章，可在正文和公式里使用。代码块里的示例不会参与编号。</p>
+    <button data-close class="primary">继续写作</button>
+  </div>
+</dialog>
